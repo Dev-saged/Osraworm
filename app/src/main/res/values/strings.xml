@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">OsraWorm</string>
+    <string name="accessibility_label">OsraWorm Agent</string>
+    <string name="accessibility_description">Lets OsraWorm read on-screen text and tap or scroll on your behalf when you ask it to by voice.</string>
+    <string name="notif_channel_voice">Voice agent</string>
+    <string name="notif_listening">OsraWorm is listening…</string>
+</resources>
