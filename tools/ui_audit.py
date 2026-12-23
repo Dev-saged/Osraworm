@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # ui-audit-managed
+# ui-audit-managed-v2 (Kotlin + Dart)
 """تدقيق واجهة Compose: شاشات بلا حركة، ألوان ثابتة، spinner بدل skeleton، ارتفاعات ثابتة،
 إيموجي، أوصاف محتوى ناقصة، وحركة لا تحترم إزالة الحركات. نصائح فقط (يخرج 0) إلا مع --strict.
 الاستخدام: python3 tools/ui_audit.py [المسار] [--json] [--strict]   (stdlib فقط)"""
@@ -10,16 +11,18 @@ import sys
 
 SKIP = {".git", "build", ".gradle", ".claude", ".idea", "node_modules", "releases", "docs"}
 MOTION = re.compile(
+    r"AnimatedContainer|AnimatedSwitcher|AnimatedOpacity|AnimatedScale|AnimatedSize|AnimatedPositioned|"
+    r"TweenAnimationBuilder|StaggeredEntrance|PressScale|Skeleton\(|AnimatedNumber|AnimationController|Hero\(|"
     r"animate(?:Float|Dp|Color|Int|Size|Offset)AsState|AnimatedVisibility|AnimatedContent|Crossfade|"
     r"updateTransition|rememberInfiniteTransition|SharedTransitionLayout|sharedElement|"
     r"staggeredEntrance|pressScale|\.shimmer\(|animateItem|animateContentSize|Animatable")
-SCREEN = re.compile(r"@Composable\s+(?:(?:private|internal)\s+)?fun\s+(\w*(?:Screen|Sheet|Page))\s*\(")
-COLOR = re.compile(r"Color\(\s*0x[0-9A-Fa-f]{6,8}\s*\)")
-FIXED_H = re.compile(r"\.height\(\s*\d+\.dp\s*\)")
+SCREEN = re.compile(r"@Composable\s+(?:(?:private|internal)\s+)?fun\s+(\w*(?:Screen|Sheet|Page))\s*\(|class\s+(\w*(?:Screen|Sheet|Page))\s+extends\s+(?:Stateless|Stateful)Widget")
+COLOR = re.compile(r"Color\(\s*0x[0-9A-Fa-f]{6,8}\s*\)|Colors\.(?!transparent)\w+")
+FIXED_H = re.compile(r"\.height\(\s*\d+\.dp\s*\)|\bheight:\s*\d{2,}\b")
 SPINNER = re.compile(r"CircularProgressIndicator|LinearProgressIndicator")
-NO_DESC = re.compile(r"contentDescription\s*=\s*null")
+NO_DESC = re.compile(r"contentDescription\s*=\s*null|semanticLabel:\s*null")
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\u2705]")
-REDUCED = re.compile(r"ANIMATOR_DURATION_SCALE|rememberMotionEnabled")
+REDUCED = re.compile(r"ANIMATOR_DURATION_SCALE|rememberMotionEnabled|motionEnabled|disableAnimations")
 THEME_HINT = re.compile(r"(theme|brand|config|color)", re.I)
 
 
@@ -27,7 +30,7 @@ def kt_files(root):
     for base, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in SKIP]
         for f in files:
-            if f.endswith(".kt"):
+            if f.endswith((".kt", ".dart")):
                 yield os.path.join(base, f)
 
 
@@ -42,9 +45,9 @@ def audit(root):
         except (OSError, UnicodeDecodeError):
             continue
         rep["files"] += 1
-        if "object MotionSpecs" in text:
+        if "object MotionSpecs" in text or "class MotionSpecs" in text:
             rep["has_kit"] = True
-        screens = SCREEN.findall(text)
+        screens = [m for m in SCREEN.findall(text) if any(m)]
         moves = bool(MOTION.search(text))
         uses_motion_anywhere = uses_motion_anywhere or moves
         if screens:
@@ -72,7 +75,7 @@ def top(d, n=6):
 
 def render(rep):
     out = ["تدقيق الواجهة (مؤشرات تقريبية: راجع كل بند قبل الإصلاح، والإيموجي المقصود كبيانات ميزة يُستثنى)", "-------------",
-           f"ملفات Kotlin: {rep['files']} | شاشات: {rep['screens']} | حزمة الحركة: {'موجودة' if rep['has_kit'] else 'غير مثبّتة'}"]
+           f"ملفات الكود: {rep['files']} | شاشات: {rep['screens']} | حزمة الحركة: {'موجودة' if rep['has_kit'] else 'غير مثبّتة'}"]
     out.append(f"شاشات بلا أي حركة: {len(rep['flat'])}" + ("" if not rep["flat"] else " -> " + ", ".join(rep["flat"][:8])))
     for key, title in (("colors", "ألوان ثابتة خارج الثيم"), ("fixed_height", "ارتفاعات ثابتة (خطر عند الخط 200%)"),
                        ("spinners", "spinner بدل skeleton"), ("no_desc", "contentDescription = null"),
@@ -83,7 +86,7 @@ def render(rep):
                ("" if not rep["ignores_reduced"] else " -> " + ", ".join(rep["ignores_reduced"][:6])))
     out.append("")
     if not rep["has_kit"]:
-        out.append("التالي: ثبّت الحزمة من .claude/skills/compose-ui-motion/kit ثم عالج الشاشات المسطحة أولاً.")
+        out.append("التالي: ثبّت حزمة الحركة (kit في مهارة compose-ui-motion أو lib/ui/motion في قالب Flutter) ثم عالج الشاشات المسطحة أولاً.")
     elif rep["flat"]:
         out.append("التالي: عالج الشاشات المسطحة أولاً (دخول متتابع، ضغط، حالات).")
     else:
