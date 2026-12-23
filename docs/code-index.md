@@ -4,8 +4,8 @@
 
 <!-- repomap:auto:start (tools/repomap.py — لا تعدّل يدوياً) -->
 ## Code index (auto)
-> 44 ملفاً · 3240 سطراً. للتفاصيل: Grep باسم الرمز ثم Read بنطاق أسطر، لا تقرأ الملفات الكبيرة كاملة.
-> الأكبر: VoiceService.kt 171 · AgentOrchestrator.kt 162 · HomeScreen.kt 157 · README.md 148 · repomap.py 146 · CommandExecutor.kt 140 · AccessibilityController.kt 136 · SttEngine.kt 134
+> 44 ملفاً · 3245 سطراً. للتفاصيل: Grep باسم الرمز ثم Read بنطاق أسطر، لا تقرأ الملفات الكبيرة كاملة.
+> الأكبر: VoiceService.kt 171 · AgentOrchestrator.kt 162 · HomeScreen.kt 157 · repomap.py 151 · README.md 148 · CommandExecutor.kt 140 · AccessibilityController.kt 136 · SttEngine.kt 134
 
 ### ./
 - CLAUDE.md (48)
@@ -73,6 +73,6 @@
 ### docs/
 - repo-map.md (17)
 ### tools/
-- repomap.py (146): files, symbols, build, main
+- repomap.py (151): files, symbols, build, main
 - ui_audit.py (107): kt_files, audit, top, render, main
 <!-- repomap:auto:end -->
