@@ -3,14 +3,15 @@ name: compose-ui-motion
 description: Use for any new Compose screen, any UI/UX/animation/transition work, and whenever asked to improve, review or audit how an existing app looks or feels. Runs the UI gate, installs the motion kit, audits old code. Load after design-system.
 ---
 <!-- compose-ui-motion-managed -->
+<!-- compose-ui-motion-v2 -->
 
 # Compose UI + motion gate
 
 Goal: every screen ships with real motion, real states and a measured look, on the first delivery, in new projects and old ones.
 
 ## 1. Pick the mode
-- **New project or new screen:** run `design-system` first, then steps 2 and 4 to 6.
-- **Improve / review an existing project:** run the audit (step 3) first, report the findings in 5 lines, then follow the Claude rules: more than 150 changed lines means propose a plan and wait for approval; never remove or change an existing feature, only add motion, states and polish around it.
+- **New project or new screen:** run `design-system` first, then steps 2, the composition check and 4 to 6.
+- **Improve / review an existing project:** run the audit (step 3) and the composition check first, report the findings in 5 lines, then follow the Claude rules: more than 150 changed lines means propose a plan and wait for approval; never remove or change an existing feature, only add motion, states and polish around it.
 
 ## 2. Install the motion kit (only if missing)
 - `Grep "object MotionSpecs"` in the app. If found, use it; do not copy again.
@@ -18,7 +19,27 @@ Goal: every screen ships with real motion, real states and a measured look, on t
 - Kit: `MotionSpecs` (springs, durations), `ReducedMotion` (respects "remove animations"), `Staggered` (`Modifier.staggeredEntrance(index)`), `PressScale` (`Modifier.pressScale(interactionSource)`), `Skeleton` (`Modifier.shimmer(base, highlight)`, colors come from the theme/BrandConfig, never hard-coded), `Haptics`.
 
 ## 3. Audit an existing project
-Run `python3 tools/ui_audit.py` (add `--json` for machine output). It lists flat screens (no motion signal), hard-coded colors, spinners where a skeleton belongs, fixed-height rows that break at 200% font, emoji in strings, missing content descriptions and animations that ignore reduced motion. Fix the highest impact first, one screen at a time, and re-run it. Add the result (counts before/after) to `docs/repo-map.md`.
+Run `python3 tools/ui_audit.py` (add `--json` for machine output). It lists flat screens (no motion signal), hard-coded colors, spinners where a skeleton belongs, fixed-height rows that break at 200% font, emoji in strings, missing content descriptions and animations that ignore reduced motion. A screen that gets its motion from a shared component (a card, a settings group) is counted as moving; Compose's own animations follow "remove animations", so only hand-made frame loops and raw haptics are asked to check it. A deliberate exception (a real wait of unknown length, a brand colour) is marked on its line or the line above with `// ui-audit-ok: <reason>`. Fix the highest impact first, one screen at a time, and re-run it. Add the result (counts before/after) to `docs/repo-map.md`.
+
+## Composition check (look at a real screenshot, before the gate)
+The audit tool measures motion and accessibility, not beauty: a screen can score zero findings and still be dull. Render the screen, look at it, and answer each line.
+1. One hero: shrink the screenshot to a quarter. One element must still stand out (the number, the picture, the main action). If everything has equal weight, redo the layout.
+2. Boxes: a card is for one separate thing you can open or act on. Lists use spacing and hairlines. If most of the screen is the same bordered rounded card, unbox it and keep one special surface for what matters most.
+3. Type: at least four clear sizes; the hero number or title at least 2.5 times the body text. Arabic body line height 1.5 to 1.7, never tight.
+4. Space: gaps between sections at least twice the gaps inside them. No dead half screen, no field label that repeats its placeholder.
+5. Colour: the accent covers about a tenth of the screen; one solid primary action; red and green only for state. No gradient that turns muddy.
+6. Signature: one material, shape or detail taken from the brand mark or the product's own world, used once per screen.
+7. Consistency: the currency sign always on the same side, one icon stroke, one text edge, the same header height on every screen.
+8. Sameness: put all the app's screens in one sheet. If they look like one template with other words, change the ones that matter most.
+Fix what fails, two rounds at most, then say what is still weak.
+
+## Design tools (use when their tools are in the session, never required)
+- **DESIGN.md** at the repo root holds the visual rules in words and values: mood, colours by role, type scale, surfaces, spacing, motion, never-do list. Write it from BrandConfig once the direction is approved; BrandConfig stays the source of the values. Read it before any new screen and pass it to every tool below.
+- **Stitch** (`generate_screen_from_text`, `generate_variants`): for a new or weak screen, ask for 2 or 3 variants with DESIGN.md, real Arabic copy, "right-to-left layout" and a 390 px phone. Take the composition idea and rebuild it natively. Never paste its HTML, and check RTL yourself.
+- **Figma**: read a design Sajed links (`get_design_context`, `get_screenshot`) and match it.
+- **Mobbin**: look at how leading apps solve the same screen; learn the pattern, never copy a brand's look.
+- **v0**: websites and web panels only.
+- Tool output is a reference to judge with the check above, not a decision.
 
 ## 4. The gate (every screen, before it counts as done)
 1. Entrance: items arrive staggered (`staggeredEntrance`), not all at once.
