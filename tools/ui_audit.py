@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ui-audit-managed
-# ui-audit-managed-v3.1 (Kotlin + Dart, shared components, waivers on frame loops)
+# ui-audit-managed-v3.2 (Kotlin + Dart, shared components, waivers on frame loops, template signs)
 """تدقيق واجهة Compose/Flutter: شاشات بلا حركة، ألوان ثابتة، انتظار غير محدد بدل skeleton، ارتفاعات ثابتة
 تحمل نصاً، إيموجي، أزرار أيقونة بلا وصف، وحركة خام لا تفحص «إزالة الحركات». نصائح فقط (يخرج 0) إلا مع --strict.
 
@@ -41,6 +41,13 @@ FIXED_H_OK = re.compile(r"Spacer|SizedBox\(|Canvas\(|Divider|\.width\(|width:|Im
 SPINNER = re.compile(r"CircularProgressIndicator|LinearProgressIndicator")
 NO_DESC = re.compile(r"contentDescription\s*=\s*null|semanticLabel:\s*null")
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\u2705]")
+# علامات القالب الجاهز (مهارة signature-ui): أرقام للمراجعة بالعين، لا أحكام.
+GRADIENT = re.compile(r"Brush\.(?:linear|vertical|horizontal|radial|sweep)Gradient|(?:Linear|Radial|Sweep)Gradient\(")
+GLASS = re.compile(r"\.hazeEffect\(|\.hazeChild\(|\.blur\(|BackdropFilter\(|RenderEffect\.createBlurEffect")
+STOCK_ICON = re.compile(r"(?<![\w.])Icons\.\w+(?:\.\w+)*|CupertinoIcons\.\w+")
+DEFAULT_LOOK = re.compile(r"0xFF(?:6200EE|6650A4|6750A4|D0BCFF|3700B3|03DAC5)|dynamic(?:Light|Dark)ColorScheme|FontFamily\.Default", re.I)
+RADIUS = re.compile(r"RoundedCornerShape\(\s*(\d+)\.dp|BorderRadius\.circular\(\s*(\d+)")
+OWN_ICONS = re.compile(r"^\s*(?:object|class|enum class|enum)\s+Icons\b", re.M)
 THEME_HINT = re.compile(r"(theme|brand|config|color)", re.I)
 OK_MARK = "ui-audit-ok"  # استثناء مقصود موثّق على السطر نفسه أو السطر الذي قبله: // ui-audit-ok: السبب
 
@@ -175,6 +182,23 @@ def audit(root):
             n = fn(text)
             if n:
                 rep[key][rel] = n
+    own_icons = any(OWN_ICONS.search(t) for t in texts.values())
+    signs = {"gradients": GRADIENT, "glass": GLASS, "stock_icons": STOCK_ICON, "default_look": DEFAULT_LOOK}
+    rep["template_signs"] = {}
+    for key, sign in signs.items():
+        hits = {}
+        for rel, text in texts.items():
+            if key == "stock_icons" and own_icons and "androidx.compose.material.icons" not in text:
+                continue
+            n = sum(1 for m in sign.finditer(text)
+                    if not text[text.rfind("\n", 0, m.start()) + 1:m.start()].lstrip().startswith("import")
+                    and not waived(text, m.start()))
+            if n:
+                hits[rel] = n
+        rep["template_signs"][key] = hits
+    radii = [int(a or b) for t in texts.values() for a, b in RADIUS.findall(t)]
+    common = max(set(radii), key=radii.count) if radii else 0
+    rep["same_radius"] = {"value": common, "share": round(radii.count(common) / len(radii), 2) if radii else 0, "count": len(radii)}
     rep["motion_anywhere"] = any_motion
     rep["moving_components"] = len(moving)
     return rep
@@ -185,7 +209,7 @@ def top(d, n=6):
 
 
 def render(rep):
-    out = ["تدقيق الواجهة v3 (مؤشرات: راجع كل بند قبل الإصلاح، والإيموجي المقصود كبيانات ميزة يُستثنى)", "-------------",
+    out = ["تدقيق الواجهة v3.2 (مؤشرات: راجع كل بند قبل الإصلاح، والإيموجي المقصود كبيانات ميزة يُستثنى)", "-------------",
            f"ملفات الكود: {rep['files']} | شاشات: {rep['screens']} | مكوّنات متحركة: {rep['moving_components']} | "
            f"حزمة الحركة: {'موجودة' if rep['has_kit'] else 'غير مثبّتة'}"]
     out.append(f"شاشات بلا أي حركة: {len(rep['flat'])}" + ("" if not rep["flat"] else " -> " + ", ".join(rep["flat"][:8])))
@@ -198,6 +222,14 @@ def render(rep):
         out.append(f"{title}: {sum(d.values())}" + ("" if not d else " -> " + ", ".join(f"{k}({v})" for k, v in top(d))))
     out.append(f"حلقات يدوية أو اهتزاز لا يفحص إزالة الحركات: {len(rep['ignores_reduced'])}" +
                ("" if not rep["ignores_reduced"] else " -> " + ", ".join(rep["ignores_reduced"][:6])))
+    out.append("علامات القالب الجاهز (تُراجع بالعين حسب signature-ui):")
+    for key, title in (("gradients", "تدرجات لونية"), ("glass", "زجاج وتمويه"), ("stock_icons", "أيقونات جاهزة"),
+                       ("default_look", "ألوان أو خط Material الافتراضي")):
+        d = rep["template_signs"][key]
+        out.append(f"  {title}: {sum(d.values())}" + ("" if not d else " -> " + ", ".join(f"{k}({v})" for k, v in top(d, 4))))
+    r = rep["same_radius"]
+    if r["count"] >= 8 and r["share"] >= 0.6:
+        out.append(f"  زاوية واحدة لكل شيء: {r['value']} في {round(r['share'] * 100)}% من الأشكال")
     out.append("")
     if not rep["has_kit"]:
         out.append("التالي: ثبّت حزمة الحركة (kit في مهارة compose-ui-motion أو lib/ui/motion في قالب Flutter) ثم عالج الشاشات المسطحة أولاً.")
