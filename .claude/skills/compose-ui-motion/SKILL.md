@@ -1,11 +1,13 @@
 ---
 name: compose-ui-motion
-description: Use for any new Compose screen, any UI/UX/animation/transition work, and whenever asked to improve, review or audit how an existing app looks or feels. Runs the UI gate, installs the motion kit, audits old code. Load after design-system.
+description: Use for any new Compose screen, any UI/UX/animation/transition work, and whenever asked to improve, review or audit how an existing app looks or feels. Runs the UI gate, installs the motion kit, audits old code. Load after signature-ui and design-system.
 ---
 <!-- compose-ui-motion-managed -->
-<!-- compose-ui-motion-v2 -->
+<!-- compose-ui-motion-v3 -->
 
 # Compose UI + motion gate
+
+`signature-ui` comes first: its 18 rules win over this file.
 
 Goal: every screen ships with real motion, real states and a measured look, on the first delivery, in new projects and old ones.
 
