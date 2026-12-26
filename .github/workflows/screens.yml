@@ -1,0 +1,104 @@
+# screens-managed-v1
+# صور شاشات كل بناء لمشاريع Kotlin، تُفتح من الموبايل: github.com/<المالك>/<المستودع>/tree/screens
+# إن وُجدت اختبارات ترسم الشاشات تُستعمل صورها، وإلا يُفتح التطبيق في محاكٍ ويُصوَّر.
+# منفصل عن build.yml: أي فشل هنا لا يوقف بناء الـAPK ولا النشر، ويظهر كتنبيه فقط.
+
+name: Screens
+
+on:
+  push:
+    branches: ['**', '!screens']
+    paths-ignore: ['**/*.md', 'docs/**', '.claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: screens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect
+        id: d
+        run: |
+          if [ ! -f app/build.gradle.kts ] && [ ! -f app/build.gradle ]; then
+            echo "mode=none" >> "$GITHUB_OUTPUT"; echo "::notice::لا مشروع أندرويد هنا."; exit 0; fi
+          TESTS=$(grep -rlE 'CompressFormat\.PNG|captureRoboImage' --include='*.kt' app/src/test 2>/dev/null \
+            | grep -E '(Screen|Snapshot|Look)[A-Za-z]*\.kt$' | xargs -r -n1 basename | sed 's/\.kt$//; s/^/--tests *./' | tr '\n' ' ')
+          echo "tests=$TESTS" >> "$GITHUB_OUTPUT"
+          [ -n "$TESTS" ] && echo "mode=tests" >> "$GITHUB_OUTPUT" || echo "mode=emulator" >> "$GITHUB_OUTPUT"
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x gradlew; echo "cmd=./gradlew" >> "$GITHUB_OUTPUT"; echo "gradle=wrapper" >> "$GITHUB_OUTPUT"
+          else
+            V=$(grep -ohE "gradle-version: *['\"]?[0-9.]+" .github/workflows/*.yml | grep -oE '[0-9][0-9.]+' | head -1)
+            [ -n "$V" ] || V=$(grep -oE 'gradle-[0-9.]+-' gradle/wrapper/gradle-wrapper.properties 2>/dev/null | grep -oE '[0-9][0-9.]*[0-9]' | head -1)
+            echo "cmd=gradle" >> "$GITHUB_OUTPUT"; echo "gradle=${V:-8.14.3}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.d.outputs.mode != 'none'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.d.outputs.mode != 'none'
+        with:
+          gradle-version: ${{ steps.d.outputs.gradle }}
+
+      - name: Screens from tests
+        id: t
+        if: steps.d.outputs.mode == 'tests'
+        env:
+          CMD: ${{ steps.d.outputs.cmd }}
+          TESTS: ${{ steps.d.outputs.tests }}
+          JAVA_TOOL_OPTIONS: -Dshots.dir=${{ runner.temp }}/screens
+        run: |
+          set -f
+          $CMD --no-daemon testDebugUnitTest $TESTS || echo "::warning::بعض اختبارات الشاشات فشلت، تُنشر الصور المتاحة."
+          set +f
+          mkdir -p "$RUNNER_TEMP/screens"
+          find app/build \( -path '*/intermediates' -o -path '*/generated' -o -path '*/reports' -o -path '*/tmp' \) -prune \
+            -o -name '*.png' -print0 | xargs -0 -r cp -t "$RUNNER_TEMP/screens"
+          ls "$RUNNER_TEMP/screens" | wc -l
+
+      - name: Build debug APK
+        id: apk
+        if: steps.d.outputs.mode == 'emulator'
+        continue-on-error: true
+        env:
+          CMD: ${{ steps.d.outputs.cmd }}
+        run: |
+          $CMD --no-daemon assembleDebug
+          APK=$(find app/build/outputs/apk -name '*.apk' | grep -E 'universal|x86_64' | head -1)
+          [ -n "$APK" ] || APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
+          cp "$APK" "$RUNNER_TEMP/app.apk"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Screens from emulator
+        if: steps.d.outputs.mode == 'emulator' && steps.apk.outcome == 'success'
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 tools/screens.py emulator "$RUNNER_TEMP/screens" "$RUNNER_TEMP/app.apk"
+
+      - name: Publish gallery
+        if: always() && steps.d.outputs.mode != 'none' && steps.d.outputs.mode != ''
+        continue-on-error: true
+        run: |
+          python3 -m pip install -q --break-system-packages pillow
+          python3 tools/screens.py publish "$RUNNER_TEMP/screens"
