@@ -1,4 +1,4 @@
-# screens-managed-v1
+# screens-managed-v2
 # صور شاشات كل بناء لمشاريع Kotlin، تُفتح من الموبايل: github.com/<المالك>/<المستودع>/tree/screens
 # إن وُجدت اختبارات ترسم الشاشات تُستعمل صورها، وإلا يُفتح التطبيق في محاكٍ ويُصوَّر.
 # منفصل عن build.yml: أي فشل هنا لا يوقف بناء الـAPK ولا النشر، ويظهر كتنبيه فقط.
@@ -52,6 +52,11 @@ jobs:
         if: steps.d.outputs.mode != 'none'
         with:
           gradle-version: ${{ steps.d.outputs.gradle }}
+
+      - name: Native libraries
+        if: steps.d.outputs.mode != 'none' && hashFiles('tools/fetch-native.sh') != ''
+        continue-on-error: true
+        run: bash tools/fetch-native.sh
 
       - name: Screens from tests
         id: t
