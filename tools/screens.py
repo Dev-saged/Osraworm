@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# screens-managed-v1
+# screens-managed-v2
 """معرض صور الشاشات لكل بناء، يُفتح من الموبايل: github.com/<المالك>/<المستودع>/tree/screens
   emulator OUT APK   يفتح التطبيق في المحاكي ويصوّر الشاشة الأولى والتبويبات (فاتح، داكن، خط كبير)
   publish OUT        ينشر الصور في مجلد الفرع الحالي داخل فرع screens"""
@@ -99,13 +99,18 @@ def emulator(out, apk):
             crash = re.findall(r"AndroidRuntime: (.*)", run("adb", "logcat", "-d", "-s", "AndroidRuntime:E"))
             raise SystemExit("التطبيق أُغلق عند الفتح: " + " | ".join(crash[1:4]))
 
+    # أول فتح يهيّئ التطبيق (قاعدة، WebView): لا يُصوَّر
+    launch()
+    time.sleep(10)
     for mode, night, font in (("light", "no", "1.0"), ("dark", "yes", "1.0"), ("large-text", "no", "1.6")):
         shell("cmd", "uimode", "night", night)
         shell("settings", "put", "system", "font_scale", font)
         time.sleep(2)
         launch()
         size = snap(f"01-first-{mode}")
-        bar = tabs(nodes(), package, size)
+        bar = []
+        for _ in range(3):
+            bar = bar or tabs(nodes(), package, size)
         print(mode, size, "tabs:", len(bar))
         for i, (x, y) in enumerate(bar[1:], 2):
             shell("input", "tap", str(x), str(y))
